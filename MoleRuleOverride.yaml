@@ -130,21 +130,27 @@ proxy-groups:
   - name: 自动选择
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Auto.png
     include-all: true
-    exclude-filter: '(?i)电信|联通|移动|自建|朝鲜|\[premium_node\]'
+    exclude-filter: '(?i)电信|联通|移动|自建|朝鲜|剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]'
     hidden: true
     type: url-test
-    url: http://www.gstatic.com/generate_204
-    interval: 300
+    url: https://www.gstatic.com/generate_204
+    interval: 120
+    timeout: 5000
+    max-failed-times: 3
+    expected-status: 204
     tolerance: 50
   - name: 经济节点
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Download.png
     include-all: true
-    exclude-filter: '\[premium_node\]'
+    exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]'
     filter: '\[cheap_node\]$'
     hidden: true
     type: url-test
-    url: http://www.gstatic.com/generate_204
-    interval: 300
+    url: https://www.gstatic.com/generate_204
+    interval: 120
+    timeout: 5000
+    max-failed-times: 3
+    expected-status: 204
     tolerance: 50
   - name: 国外流量
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Global.png
@@ -168,50 +174,66 @@ proxy-groups:
   - name: 日本节点
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Japan.png
     include-all: true
-    exclude-filter: '\[premium_node\]'
+    exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]'
     filter: (?i)(?=.*(日本|东京|大阪|泉日|埼玉|川日|沪日|深日|JP|Japan))(?!.*自建).*
     hidden: true
     type: url-test
-    url: http://www.gstatic.com/generate_204
-    interval: 300
+    url: https://www.gstatic.com/generate_204
+    interval: 120
+    timeout: 5000
+    max-failed-times: 3
+    expected-status: 204
     tolerance: 50
   - name: 新加坡节点
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Singapore.png
     include-all: true
-    exclude-filter: '\[premium_node\]'
+    exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]'
     filter: (?i)(?=.*(新加坡|狮城|獅城|SG|Singapore))(?!.*自建).*
     hidden: true
     type: url-test
-    url: http://www.gstatic.com/generate_204
-    interval: 300
+    url: https://www.gstatic.com/generate_204
+    interval: 120
+    timeout: 5000
+    max-failed-times: 3
+    expected-status: 204
     tolerance: 50
   - name: 香港节点
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Hong_Kong.png
     include-all: true
-    exclude-filter: '\[premium_node\]'
+    exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]'
     filter: (?i)(?=.*(港|香港|HK|Hong Kong|HongKong|hongkong))(?!.*自建).*
     hidden: true
     type: url-test
     url: https://www.moles.top/generate_204
-    interval: 300
+    interval: 120
+    timeout: 5000
+    max-failed-times: 3
+    expected-status: 204
     tolerance: 50
   - name: 美国节点
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/United_States.png
     include-all: true
-    exclude-filter: '\[premium_node\]'
+    exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]'
     filter: (?i)(?=.*(美国|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|US|United States))(?!.*自建).*
     type: url-test
-    url: http://www.gstatic.com/generate_204
-    interval: 300
+    url: https://www.gstatic.com/generate_204
+    interval: 120
+    timeout: 5000
+    max-failed-times: 3
+    expected-status: 204
     tolerance: 50
   - name: 高分美国节点
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/United_States.png
     include-all: true
+    exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]'
     filter: '(?i)(美国|美國|🇺🇸|\bUS(?:A)?\b|United States).*\[high_score_node\]'
     hidden: true
     type: url-test
-    url: http://www.gstatic.com/generate_204
-    interval: 300
+    url: https://www.gstatic.com/generate_204
+    interval: 120
+    timeout: 5000
+    max-failed-times: 3
+    expected-status: 204
     tolerance: 50
   - name: 香港自建
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Hong_Kong.png
@@ -328,7 +350,7 @@ proxy-groups:
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Google_Search.png
     type: url-test
     include-all: true
-    exclude-filter: '\[premium_node\]|自建'
+    exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]|自建'
     filter: (?i)(?=.*(美国|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|US|United States))(?!.*自建).*
     url: https://www.google.com/generate_204
     interval: 120

@@ -20,7 +20,7 @@
 
 ## 使用
 
-来源订阅可添加 `premium_node`（贵重流量）或 `cheap_node`（经济流量）标签。`scripts/sub-store-rename.js` 将其写入节点名称，多个标签使用独立方括号，`[cheap_node]` 保持末尾。普通组排除 `[premium_node]`，高分美国组仍按评分标签筛选；赛博云使用 `premium_node`。
+来源订阅可添加 `premium_node`（贵重流量）或 `cheap_node`（经济流量）标签。`scripts/sub-store-rename.js` 将其写入节点名称，多个标签使用独立方括号，`[cheap_node]` 保持末尾。日常自动测速组（含 `高分美国节点`、`Google 美国`）排除 `[premium_node]`、`[cheap_node]` 及信息提示节点；`经济节点` 仅匹配 `[cheap_node]`；赛博云使用 `premium_node`，良心云使用 `cheap_node`。
 
 `高分美国节点` 由 YAML 按 `[high_score_node]` 匹配，不需要额外的分组脚本。评分脚本放在组合订阅的重命名操作之后，以链接模式使用 `https://raw.githubusercontent.com/mole828/MoleRuleSwitcher/main/scripts/sub-store-ip-trust.js#minScore=70&probeHours=24&scoreHours=48`，由服务器上的 sub-store 执行并访问本机 HTTP META。脚本修改并推送后，更新时需留意 sub-store 的远程脚本缓存。IPv6 出口尚未评估；未达标或探测失败的节点仅不打标签，不会删除。
 
