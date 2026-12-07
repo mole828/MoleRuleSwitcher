@@ -204,16 +204,6 @@ proxy-groups:
     include-all: true
     exclude-filter: '\[premium_node\]'
     type: select
-  - name: Cursor
-    icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Bot.png
-    type: select
-    proxies:
-      - DIRECT
-      - 香港节点
-      - 日本节点
-      - 美国节点
-      - 高分美国节点
-      - 国外流量
   - name: Microsoft
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Microsoft.png
     type: select
@@ -422,7 +412,6 @@ proxy-groups:
       - Gofile & MEGA
       - X
       - Grok
-      - Cursor
       - Meta Quest
       - Apple
       - 开发依赖
@@ -684,7 +673,7 @@ rules:
   - "DOMAIN-SUFFIX,gofile.io,Gofile & MEGA"
   # grok.x.com 须先于 X 的 +.x.com，否则会进入 X 组。
   - "RULE-SET,XaiDomain,Grok"
-  - "RULE-SET,CursorDomain,Cursor"
+  - "RULE-SET,CursorDomain,Grok"
   - "RULE-SET,XDomain,X"
   - "RULE-SET,Apple,Apple"
   - "RULE-SET,AppleTV,Apple"
