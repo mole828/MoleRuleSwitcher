@@ -1,4 +1,5 @@
-// Sub-Store / Node + HTTP META：只给评分 >70 的美国节点添加 [high_score_node]。
+// Sub-Store / Node + HTTP META：给评分 >70 的美国节点添加 [high_score_node]；
+// 若提供 geminiKey（参数 #geminiKey=... 或环境变量 GEMINI_API_KEY），同时检测 Gemini API 地区可用性并添加 [gemini_ok]。
 // 保留全部节点。只评估 IPv4 出口，不能保证机场之后使用相同出口。
 async function operator(proxies = []) {
   const args = $arguments || {};
@@ -6,22 +7,29 @@ async function operator(proxies = []) {
   const minScore = Number(args.minScore ?? 70);
   const probeTTL = Number(args.probeHours ?? 24) * 3600000;
   const scoreTTL = Number(args.scoreHours ?? 48) * 3600000;
+  const geminiTTL = Number(args.geminiHours ?? args.probeHours ?? 24) * 3600000;
   const failureTTL = 30 * 60000;
   const samples = 2, concurrency = 3, timeout = 10000;
   const probeURL = "https://api.ipify.org?format=json";
   const scoreAPI = "https://ip.net.coffee/api/ip/lookup/";
+  const geminiURL = "https://generativelanguage.googleapis.com/v1beta/models";
   const metaURL = "http://127.0.0.1:9876";
   const prefix = "mole-ip-trust-v1:";
-  const usName = /美国|美國|🇺🇸|\bUS(?:A)?\b|United States/i;
+  const usName = /美国|美國|🇺🇸|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|\bUS(?:A)?\b|United States/i;
   const crypto = require("node:crypto");
   const process = require("node:process");
   const isIP = require("node:net").isIP;
-  const metrics = { probes: 0, scoreRequests: 0, probeHits: 0, scoreHits: 0 };
+  const geminiKey = String(args.geminiKey ?? process.env.GEMINI_API_KEY ?? "").trim();
+  const metrics = {
+    probes: 0, scoreRequests: 0, probeHits: 0, scoreHits: 0,
+    geminiProbes: 0, geminiHits: 0,
+  };
   let lastScoreRequest = 0;
 
   if (!["tag", "audit"].includes(mode) || !Number.isFinite(minScore) || minScore < 0 || minScore > 100 ||
-      !Number.isFinite(probeTTL) || probeTTL <= 0 || !Number.isFinite(scoreTTL) || scoreTTL <= 0) {
-    throw new Error("请检查 mode、minScore、probeHours 和 scoreHours 参数");
+      !Number.isFinite(probeTTL) || probeTTL <= 0 || !Number.isFinite(scoreTTL) || scoreTTL <= 0 ||
+      !Number.isFinite(geminiTTL) || geminiTTL <= 0) {
+    throw new Error("请检查 mode、minScore、probeHours、scoreHours 和 geminiHours 参数");
   }
   // 多个设备同时更新时排队，后面的请求可以直接使用前一次的缓存。
   const lock = Symbol.for("mole.ip-trust.queue.v1");
@@ -49,14 +57,28 @@ async function operator(proxies = []) {
         observed.every(item => Number.isFinite(item.score) && !item.error);
       const score = known ? Math.min(...observed.map(item => item.score)) : null;
       const pass = known && score > minScore;
-      ratings.set(proxy, pass);
-      return { name: proxy.name, score, pass, error: record.result.error, observed };
+      const geminiOk = Boolean(geminiKey && record.gemini?.ok);
+      ratings.set(proxy, { highScore: pass, geminiOk });
+      return {
+        name: proxy.name,
+        score,
+        pass,
+        error: record.result.error,
+        observed,
+        ...(geminiKey ? { gemini: record.gemini } : {}),
+      };
     });
-    const report = { mode, minScore, addressFamily: 4, checkedAt: Date.now(), metrics, rows };
+    const report = {
+      mode, minScore, addressFamily: 4, geminiEnabled: Boolean(geminiKey),
+      checkedAt: Date.now(), metrics, rows,
+    };
     scriptResourceCache.set(`${prefix}report`, report, 7 * 86400000);
-    $substore.info(`[IP Trust] ${rows.filter(row => row.pass).length}/${rows.length} 美国节点达标，${JSON.stringify(metrics)}`);
+    const geminiSummary = geminiKey
+      ? `，Gemini ${rows.filter(row => row.gemini?.ok).length}/${rows.length} 达标`
+      : "";
+    $substore.info(`[IP Trust] 高分 ${rows.filter(row => row.pass).length}/${rows.length}${geminiSummary}，${JSON.stringify(metrics)}`);
     if (mode === "audit") return proxies;
-    return proxies.map(proxy => ratings.has(proxy) ? applyScoreTag(proxy, ratings.get(proxy)) : proxy);
+    return proxies.map(proxy => ratings.has(proxy) ? applyTags(proxy, ratings.get(proxy)) : proxy);
   }
 
   function prepareProbes() {
@@ -68,17 +90,27 @@ async function operator(proxies = []) {
         const converted = ProxyUtils.produce([JSON.parse(JSON.stringify(proxy))], "ClashMeta", "internal");
         if (!Array.isArray(converted) || converted.length !== 1) throw new Error("无法转换节点");
         const node = { ...converted[0], name: "probe" };
-        const cacheKey = `${prefix}exit:${samples}:${hash(probeURL)}:${hash(JSON.stringify(sortKeys(node)))}`;
-        if (!records.has(cacheKey)) {
+        const nodeHash = hash(JSON.stringify(sortKeys(node)));
+        const cacheKey = `${prefix}exit:${samples}:${hash(probeURL)}:${nodeHash}`;
+        const geminiCacheKey = geminiKey ? `${prefix}gemini:${hash(geminiURL)}:${nodeHash}` : null;
+        if (!records.has(nodeHash)) {
           const result = scriptResourceCache.get(cacheKey);
-          const record = { node, cacheKey, result };
-          records.set(cacheKey, record);
+          const gemini = geminiCacheKey ? scriptResourceCache.get(geminiCacheKey) : null;
+          const record = { node, cacheKey, result, geminiCacheKey, gemini };
+          records.set(nodeHash, record);
           if (result) metrics.probeHits++;
-          else pending.push(record);
+          if (geminiCacheKey && gemini) metrics.geminiHits++;
+          if (!result || (geminiCacheKey && !gemini)) pending.push(record);
         }
-        entries.push({ proxy, record: records.get(cacheKey) });
+        entries.push({ proxy, record: records.get(nodeHash) });
       } catch (error) {
-        entries.push({ proxy, record: { result: { error: error.message } } });
+        entries.push({
+          proxy,
+          record: {
+            result: { error: error.message },
+            gemini: geminiKey ? { ok: false, error: error.message } : null,
+          },
+        });
       }
     }
     return { entries, pending };
@@ -87,10 +119,11 @@ async function operator(proxies = []) {
   async function probeNodes(records) {
     if (!records.length) return;
     let instance;
+    const perNodeRequests = samples + (geminiKey ? 1 : 0);
     try {
       instance = await callProxyService("/start", {
         proxies: records.map(record => record.node),
-        timeout: 30000 + Math.ceil(records.length / concurrency) * samples * (timeout + 1000),
+        timeout: 30000 + Math.ceil(records.length / concurrency) * perNodeRequests * (timeout + 1000),
       });
       if (!Number.isInteger(instance.pid) || instance.pid <= 0 || !Array.isArray(instance.ports) ||
           instance.ports.length !== records.length || instance.ports.some(port => !Number.isInteger(port) || port < 1 || port > 65535)) {
@@ -102,16 +135,28 @@ async function operator(proxies = []) {
         while (next < records.length) {
           const index = next++;
           const record = records[index];
-          record.result = await detectEgressAddresses(instance.ports[index]);
-          scriptResourceCache.set(record.cacheKey, record.result, record.result.error ? failureTTL : probeTTL);
+          const port = instance.ports[index];
+          if (!record.result) {
+            record.result = await detectEgressAddresses(port);
+            scriptResourceCache.set(record.cacheKey, record.result, record.result.error ? failureTTL : probeTTL);
+          }
+          if (record.geminiCacheKey && !record.gemini) {
+            record.gemini = await detectGeminiAccess(port);
+            scriptResourceCache.set(record.geminiCacheKey, record.gemini, record.gemini.error ? failureTTL : geminiTTL);
+          }
         }
       }
       await Promise.all(Array.from({ length: Math.min(concurrency, records.length) }, worker));
     } catch (error) {
       for (const record of records) {
-        if (record.result) continue;
-        record.result = { error: error.message };
-        scriptResourceCache.set(record.cacheKey, record.result, failureTTL);
+        if (!record.result) {
+          record.result = { error: error.message };
+          scriptResourceCache.set(record.cacheKey, record.result, failureTTL);
+        }
+        if (record.geminiCacheKey && !record.gemini) {
+          record.gemini = { ok: false, error: error.message };
+          scriptResourceCache.set(record.geminiCacheKey, record.gemini, failureTTL);
+        }
       }
     } finally {
       // 只关闭自己创建的实例；清理失败时由 HTTP META 按超时回收。
@@ -140,6 +185,42 @@ async function operator(proxies = []) {
     }
   }
 
+  async function detectGeminiAccess(port) {
+    metrics.geminiProbes++;
+    try {
+      const response = await $substore.http.get({
+        url: `${geminiURL}?key=${encodeURIComponent(geminiKey)}`,
+        timeout,
+        proxy: `http://127.0.0.1:${port}`,
+        headers: { Connection: "close", "Cache-Control": "no-cache" },
+      });
+      const status = Number(response.statusCode ?? response.status);
+      let body;
+      try { body = JSON.parse(response.body || "{}"); } catch { body = null; }
+      if (status === 200) {
+        if (Array.isArray(body?.models)) {
+          return { ok: true, status, checkedAt: Date.now() };
+        }
+        return { ok: false, status, error: "Gemini 响应格式异常", checkedAt: Date.now() };
+      }
+      const message = String(body?.error?.message || "");
+      if (status === 400 && /not supported|location/i.test(message)) {
+        return { ok: false, status, reason: message, checkedAt: Date.now() };
+      }
+      if (/API key not valid|API_KEY_INVALID/i.test(message)) {
+        return { ok: false, status, error: "无效的 Gemini API Key", checkedAt: Date.now() };
+      }
+      return { ok: false, status, error: message || `HTTP ${status}`, checkedAt: Date.now() };
+    } catch (error) {
+      return { ok: false, error: sanitizeError(error.message), checkedAt: Date.now() };
+    }
+  }
+
+  function sanitizeError(message) {
+    const text = String(message || "请求失败");
+    return geminiKey ? text.split(geminiKey).join("[redacted]") : text;
+  }
+
   async function getTrustScore(ip) {
     const key = `${prefix}score:${hash(scoreAPI)}:${ip}`;
     const cached = scriptResourceCache.get(key);
@@ -161,11 +242,15 @@ async function operator(proxies = []) {
     return result;
   }
 
-  function applyScoreTag(proxy, highScore) {
-    const name = String(proxy.name || "").replace(/\s*\[high_score_node\]/g, "");
+  function applyTags(proxy, { highScore, geminiOk }) {
+    const name = String(proxy.name || "").replace(/\s*\[(?:high_score_node|gemini_ok)\]/g, "");
     const cheapTag = name.match(/(?:\s*\[cheap_node\])+$/)?.[0] || "";
     const base = name.slice(0, name.length - cheapTag.length).trimEnd();
-    return { ...proxy, name: base + (highScore ? " [high_score_node]" : "") + cheapTag };
+    const tags = [
+      highScore ? " [high_score_node]" : "",
+      geminiOk ? " [gemini_ok]" : "",
+    ].join("");
+    return { ...proxy, name: base + tags + cheapTag };
   }
 
   async function requestJson(url, options = {}) {

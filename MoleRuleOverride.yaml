@@ -304,7 +304,7 @@ proxy-groups:
     type: url-test
     include-all: true
     exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]|自建'
-    filter: (?i)(?=.*(美国|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|US|United States))(?!.*自建).*
+    filter: '(?i)(?=.*(美国|美國|🇺🇸|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|US|United States))(?=.*\[gemini_ok\])(?!.*自建).*'
     url: https://www.google.com/generate_204
     interval: 120
     timeout: 5000
@@ -681,6 +681,9 @@ rules:
   - "RULE-SET,Google,Google"
   - "RULE-SET,GoogleFCM,Google"
   - "RULE-SET,Gemini,Google"
+  - "DOMAIN-SUFFIX,antigravity.google,Google"
+  - "DOMAIN,cloudcode-pa.googleapis.com,Google"
+  - "DOMAIN,daily-cloudcode-pa.googleapis.com,Google"
   - "RULE-SET,GitHub,国外流量"
   - "RULE-SET,Pixiv,国外流量"
   - "RULE-SET,OpenAI,OpenAI"
