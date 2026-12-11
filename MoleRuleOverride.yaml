@@ -148,10 +148,14 @@ proxy-groups:
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Google_Search.png
     type: select
     proxies:
+      - Google Fallback
       - Google 美国
+      - Google 日本
+      - Google 新加坡
       - 美国节点
       - 高分美国节点
       - 日本节点
+      - 新加坡节点
       - 香港节点
       - 自动选择
       - 美国自建
@@ -299,12 +303,51 @@ proxy-groups:
     max-failed-times: 3
     expected-status: 204
     tolerance: 50
-  - name: Google 美国
+  - name: Google Fallback
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Google_Search.png
+    type: fallback
+    url: https://www.google.com/generate_204
+    interval: 120
+    timeout: 5000
+    max-failed-times: 3
+    expected-status: 204
+    proxies:
+      - Google 美国
+      - Google 日本
+      - Google 新加坡
+  - name: Google 美国
+    icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/United_States.png
+    hidden: true
     type: url-test
     include-all: true
     exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]|自建'
-    filter: '(?i)(?=.*(美国|美國|🇺🇸|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|US|United States))(?=.*\[gemini_ok\])(?!.*自建).*'
+    filter: '(?i)(?=.*(美国|美國|🇺🇸|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|纽约|旧金山|亚特兰大|迈阿密|华盛顿|US|United States))(?=.*\[gemini_ok\])(?!.*自建).*'
+    url: https://www.google.com/generate_204
+    interval: 120
+    timeout: 5000
+    max-failed-times: 3
+    expected-status: 204
+    tolerance: 50
+  - name: Google 日本
+    icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Japan.png
+    hidden: true
+    type: url-test
+    include-all: true
+    exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]|自建'
+    filter: '(?i)(?=.*(日本|东京|大阪|泉日|埼玉|川日|沪日|深日|🇯🇵|JP|Japan))(?=.*\[gemini_ok\])(?!.*自建).*'
+    url: https://www.google.com/generate_204
+    interval: 120
+    timeout: 5000
+    max-failed-times: 3
+    expected-status: 204
+    tolerance: 50
+  - name: Google 新加坡
+    icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Singapore.png
+    hidden: true
+    type: url-test
+    include-all: true
+    exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]|自建'
+    filter: '(?i)(?=.*(新加坡|狮城|獅城|🇸🇬|SG|Singapore))(?=.*\[gemini_ok\])(?!.*自建).*'
     url: https://www.google.com/generate_204
     interval: 120
     timeout: 5000
