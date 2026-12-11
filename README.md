@@ -16,13 +16,13 @@
 
 - `MoleRuleOverride.yaml`: 新版 `sub-store / Mihomo Party` 风格覆写配置，结构参考 `override-hub`，并已合并基础 Clash 配置
 - `GeneralClashConfig.yml`: 历史基础配置来源，关键设置已迁入 `MoleRuleOverride.yaml`
-- `scripts/sub-store-ip-trust.js`: 探测美国节点 IPv4 出口，评分严格大于 70 时添加 `[high_score_node]`；提供 `geminiKey`（参数 `#geminiKey=...` 或环境变量 `GEMINI_API_KEY`）时，同时对美/日/新节点检测 Gemini API 地区可用性并为通过节点添加 `[gemini_ok]`，保留全部节点；出口与 Gemini 检测默认缓存 24 小时，评分缓存 48 小时。
+- `scripts/sub-store-ip-trust.js`: 探测美国节点 IPv4 出口，评分严格大于 70 时添加 `[high_score_node]`；提供 `geminiKey`（参数 `#geminiKey=...` 或环境变量 `GEMINI_API_KEY`）时，同时检测美国节点的 Gemini API 地区可用性并为通过节点添加 `[gemini_ok]`，保留全部节点；出口与 Gemini 检测默认缓存 24 小时，评分缓存 48 小时。
 
 ## 使用
 
-来源订阅可添加 `premium_node`（贵重流量）或 `cheap_node`（经济流量）标签。`scripts/sub-store-rename.js` 将其写入节点名称，多个标签使用独立方括号，`[cheap_node]` 保持末尾。日常自动测速组（含 `高分美国节点`、`Google 美国`、`Google 日本`、`Google 新加坡`）排除 `[premium_node]`、`[cheap_node]` 及信息提示节点；`经济节点` 仅匹配 `[cheap_node]`；赛博云使用 `premium_node`，良心云使用 `cheap_node`。
+来源订阅可添加 `premium_node`（贵重流量）或 `cheap_node`（经济流量）标签。`scripts/sub-store-rename.js` 将其写入节点名称，多个标签使用独立方括号，`[cheap_node]` 保持末尾。日常自动测速组（含 `高分美国节点`、`Google 美国`）排除 `[premium_node]`、`[cheap_node]` 及信息提示节点；`经济节点` 仅匹配 `[cheap_node]`；赛博云使用 `premium_node`，良心云使用 `cheap_node`。
 
-`高分美国节点` 由 YAML 按 `[high_score_node]` 匹配，`Google 美国`、`Google 日本`、`Google 新加坡` 均为隐藏测速组并按 `[gemini_ok]` 匹配，由 `Google Fallback` 按 `美国 -> 日本 -> 新加坡` 顺序自动故障转移，并作为 `Google` 组的默认选项。评分脚本放在组合订阅的重命名操作之后，以链接模式使用 `https://raw.githubusercontent.com/mole828/MoleRuleSwitcher/main/scripts/sub-store-ip-trust.js#minScore=70&probeHours=24&scoreHours=48&geminiKey=YOUR_GEMINI_API_KEY`（或在 Sub-Store 服务器设置环境变量 `GEMINI_API_KEY` 后省略 `#geminiKey`），由服务器上的 sub-store 执行并访问本机 HTTP META。脚本修改并推送后，更新时需留意 sub-store 的远程脚本缓存。IPv6 出口尚未评估；未达标或探测失败的节点仅不打标签，不会删除。
+`高分美国节点` 由 YAML 按 `[high_score_node]` 匹配，`Google 美国` 为隐藏测速组并按 `[gemini_ok]` 匹配，由 `Google Fallback` 按 `美国自建 -> Google 美国` 顺序自动故障转移，并作为 `Google` 组的默认选项。评分脚本放在组合订阅的重命名操作之后，以链接模式使用 `https://raw.githubusercontent.com/mole828/MoleRuleSwitcher/main/scripts/sub-store-ip-trust.js#minScore=70&probeHours=24&scoreHours=48&geminiKey=YOUR_GEMINI_API_KEY`（或在 Sub-Store 服务器设置环境变量 `GEMINI_API_KEY` 后省略 `#geminiKey`），由服务器上的 sub-store 执行并访问本机 HTTP META。脚本修改并推送后，更新时需留意 sub-store 的远程脚本缓存。IPv6 出口尚未评估；未达标或探测失败的节点仅不打标签，不会删除。
 
 服务器组合订阅的重命名脚本、`MoleSub` 的覆写都以链接模式读取 GitHub 上的 `scripts/sub-store-rename.js` 和 `MoleRuleOverride.yaml`。修改并推送后，需让 sub-store 重新获取远程脚本并重新生成订阅，再由客户端更新加载。若仍返回旧规则，需检查 sub-store 的远程脚本缓存。
 

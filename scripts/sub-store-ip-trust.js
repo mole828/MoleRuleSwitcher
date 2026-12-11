@@ -1,5 +1,5 @@
 // Sub-Store / Node + HTTP META：给评分 >70 的美国节点添加 [high_score_node]；
-// 若提供 geminiKey（参数 #geminiKey=... 或环境变量 GEMINI_API_KEY），同时对美/日/新节点检测 Gemini API 地区可用性并添加 [gemini_ok]。
+// 若提供 geminiKey（参数 #geminiKey=... 或环境变量 GEMINI_API_KEY），同时检测美国节点的 Gemini API 地区可用性并添加 [gemini_ok]。
 // 保留全部节点。只评估 IPv4 出口，不能保证机场之后使用相同出口。
 async function operator(proxies = []) {
   const args = $arguments || {};
@@ -17,8 +17,6 @@ async function operator(proxies = []) {
   const prefix = "mole-ip-trust-v1:";
   const ignoreName = /剩余流量|套餐到期|过期时间|官网|域名|更新订阅/i;
   const usName = /美国|美國|🇺🇸|美西|美东|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|纽约|旧金山|亚特兰大|迈阿密|华盛顿|(?<![a-z])US(?:A|LA|NY|SJ|SEA|ORD|DFW|MIA|ATL|\d|\b)|United States/i;
-  const jpName = /日本|东京|大阪|泉日|埼玉|川日|沪日|深日|🇯🇵|(?<![a-z])JP(?:\d|\b)|Japan/i;
-  const sgName = /新加坡|狮城|獅城|🇸🇬|(?<![a-z])SG(?:\d|\b)|Singapore/i;
   const crypto = require("node:crypto");
   const process = require("node:process");
   const isIP = require("node:net").isIP;
@@ -94,9 +92,8 @@ async function operator(proxies = []) {
       const name = String(proxy.name || "");
       if (ignoreName.test(name)) continue;
       const isUS = usName.test(name);
-      const isGeminiCandidate = isUS || jpName.test(name) || sgName.test(name);
       const needTrust = isUS;
-      const needGemini = Boolean(geminiKey) && isGeminiCandidate;
+      const needGemini = Boolean(geminiKey) && isUS;
       if (!needTrust && !needGemini) continue;
       try {
         if (proxy["dialer-proxy"] || proxy["underlying-proxy"]) throw new Error("暂不支持链式代理");
