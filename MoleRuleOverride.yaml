@@ -323,7 +323,6 @@ proxy-groups:
       - AGY 美国
   - name: AGY 美国
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/United_States.png
-    hidden: true
     type: url-test
     include-all: true
     exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]|自建'
