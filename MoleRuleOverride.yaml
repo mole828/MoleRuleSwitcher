@@ -562,10 +562,10 @@ rule-providers:
     interval: 86400
     format: yaml
     type: http
-  Gemini:
-    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Gemini/Gemini.yaml
-    path: ./ruleset/Gemini.yaml
-    behavior: classical
+  GeminiDomain:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/google-gemini.yaml
+    path: ./ruleset/GeminiDomain.yaml
+    behavior: domain
     interval: 86400
     format: yaml
     type: http
@@ -583,17 +583,17 @@ rule-providers:
     interval: 86400
     format: yaml
     type: http
-  Claude:
-    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Claude/Claude.yaml
-    path: ./ruleset/Claude.yaml
-    behavior: classical
+  ClaudeDomain:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/anthropic.yaml
+    path: ./ruleset/ClaudeDomain.yaml
+    behavior: domain
     interval: 86400
     format: yaml
     type: http
-  OpenAI:
-    url: https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/OpenAI/OpenAI.yaml
-    path: ./ruleset/OpenAI.yaml
-    behavior: classical
+  OpenAIDomain:
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/openai.yaml
+    path: ./ruleset/OpenAIDomain.yaml
+    behavior: domain
     interval: 86400
     format: yaml
     type: http
@@ -686,8 +686,7 @@ rules:
   - "DOMAIN,repo.maven.apache.org,开发依赖"
   - "DOMAIN,repo1.maven.org,开发依赖"
   # Claude 默认美国自建，优先于通用代理规则。
-  - "RULE-SET,Claude,Claude"
-  - "DOMAIN-SUFFIX,claude.com,Claude"
+  - "RULE-SET,ClaudeDomain,Claude"
   # Quest / Meta 登录及共享 CDN 优先于通用代理和游戏规则。
   - "RULE-SET,OculusDomain,Meta Quest"
   - "RULE-SET,FacebookDomain,Meta Quest"
@@ -705,11 +704,10 @@ rules:
   - "RULE-SET,AppleTV,Apple"
   - "RULE-SET,Jetbrains,Jetbrains"
   # Gemini / Antigravity 须先于 Google（Google 规则集含 googleapis.com）。
-  - "RULE-SET,Gemini,Gemini & AGY"
-  - "DOMAIN-SUFFIX,antigravity.google,Gemini & AGY"
-  - "DOMAIN,cloudcode-pa.googleapis.com,Gemini & AGY"
-  - "DOMAIN,daily-cloudcode-pa.googleapis.com,Gemini & AGY"
-  - "DOMAIN,aicode.googleapis.com,Gemini & AGY"
+  - "RULE-SET,GeminiDomain,Gemini & AGY"
+  - "DOMAIN-KEYWORD,cloudcode-pa,Gemini & AGY"
+  - "DOMAIN,jetski-webchannel.googleapis.com,Gemini & AGY"
+  - "DOMAIN-KEYWORD,aiplatform,Gemini & AGY"
   # Google 文件/软件/制品下载须先于 Google（Google 规则集含 googleapis.com / google.com / gvt*.com 等）。
   - "DOMAIN-SUFFIX,storage.googleapis.com,下载流量"
   - "DOMAIN,commondatastorage.googleapis.com,下载流量"
@@ -728,7 +726,7 @@ rules:
   - "RULE-SET,GoogleFCM,Google"
   - "RULE-SET,GitHub,国外流量"
   - "RULE-SET,Pixiv,国外流量"
-  - "RULE-SET,OpenAI,OpenAI"
+  - "RULE-SET,OpenAIDomain,OpenAI"
   - "RULE-SET,Microsoft,Microsoft"
   - "RULE-SET,Copilot,Microsoft"
   - "RULE-SET,Proxy,国外流量"

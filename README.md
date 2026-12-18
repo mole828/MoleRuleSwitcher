@@ -4,7 +4,13 @@
 
 ## 规则来源
 
-规则主要基于 [blackmatrix7/ios_rule_script](https://github.com/blackmatrix7/ios_rule_script)，并补充了仓库内的自定义列表。`X`、`xAI / Grok` 与 `Cursor` 使用 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 的域名规则（`xAI / Grok` 与 `Cursor` 合并进入 `Grok` 组）；X 另有单独的 IP 规则。
+规则由 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)（Mihomo 官方维护，自动同步 `v2fly/domain-list-community`）、历史沿用的 [blackmatrix7/ios_rule_script](https://github.com/blackmatrix7/ios_rule_script) 与仓库内的自定义列表共同构成。
+
+> **迁移说明**：`blackmatrix7/ios_rule_script` 的更新已明显放缓，部分服务的新增域名开始出现覆盖不全的情况。后续计划将目前仍沿用 `blackmatrix7/ios_rule_script` 的其余规则集（`Google`、`GoogleFCM`、`Apple`、`AppleTV`、`Microsoft`、`Copilot`、`GitHub`、`Jetbrains`、`Pixiv`、`MEGA`、`Game`、`SteamCN`、`Majsoul`、`Proxy`、`ProxyDomain`、`ChinaClassical`、`ChinaMaxIp`、`Direct`、`Lan`）逐步迁移至 `MetaCubeX/meta-rules-dat`。
+
+目前已迁至 `MetaCubeX/meta-rules-dat` 的规则集：
+- AI 服务：`Gemini & AGY`（`geosite/google-gemini.yaml`，另补充 `cloudcode-pa`、`jetski-webchannel.googleapis.com` 与 `aiplatform`）、`Claude`（`geosite/anthropic.yaml`）、`OpenAI`（`geosite/openai.yaml`）、`xAI / Grok` 与 `Cursor`（合并进入 `Grok` 组）
+- 其他：`X`（域名 + 独立 IP 规则）、`Meta Quest`（`oculus`、`facebook`）
 
 由于规则遵循“先匹配先命中”，所以顺序非常重要。
 
@@ -32,7 +38,7 @@
 
 `漏网之鱼` 和 `Claude` 的默认选择是 `美国自建`。未命中其他规则的流量进入 `漏网之鱼`。`国外流量`、`Google`、`Microsoft`、`Jetbrains`、`Grok` 只是把 `美国自建` 加进可选项，第一项不变。`OpenAI` 里本来就有 `美国自建`。客户端若保留旧选择，刷新后需要手动切换一次。
 
-`Claude` 使用独立策略组，默认选择 `美国自建`，也可手动选择 `高分美国节点`、`美国节点`、`新加坡节点`、`日本节点`。规则使用 blackmatrix7 的 Claude 规则集，并补充 `claude.com`，优先于通用代理规则。`新加坡节点` 自动匹配名称含 `新加坡`、`狮城`、`獅城`、`SG` 或 `Singapore` 的非自建节点，并通过测速选择节点。刷新覆写并重新加载配置后，可在 `Claude` 组中切换地区；客户端若保留旧选择，需手动切换一次。此设置只改变网络出口，不修改系统时区，也不保证账号安全。
+`Claude` 使用独立策略组，默认选择 `美国自建`，也可手动选择 `高分美国节点`、`美国节点`、`新加坡节点`、`日本节点`。规则使用 MetaCubeX 的 `anthropic` 域名 YAML（已覆盖 `claude.com`、`claude.ai`、`anthropic.com`、`claudeusercontent.com` 等），优先于通用代理规则。`新加坡节点` 自动匹配名称含 `新加坡`、`狮城`、`獅城`、`SG` 或 `Singapore` 的非自建节点，并通过测速选择节点。刷新覆写并重新加载配置后，可在 `Claude` 组中切换地区；客户端若保留旧选择，需手动切换一次。此设置只改变网络出口，不修改系统时区，也不保证账号安全。
 
 `Grok` 使用独立策略组，默认选择 `高分美国节点`，也可手动选择 `美国节点`、`日本节点`、`新加坡节点`、`香港节点`、`国外流量` 或 `美国自建`。规则使用 MetaCubeX 的 `xai` 与 `cursor` 域名 YAML，覆盖 `grok.com`、`x.ai`、`grok.x.com` 以及 `cursor.com`、`cursor.sh`、`cursorapi.com`、`cursor-cdn.com`、`cursorvm.com` 等，并排在 X 的域名规则之前。此组同时用于 Grok 网页、App、官方 API 以及已更名为 Grok Build 的 Cursor 相关服务。这些域名在大陆不可达或直连不稳定，默认不走直连。`api.x.ai` 会拒绝一部分云厂商地址，香港机房节点容易返回 403，所以默认使用高分美国节点。刷新覆写并重新加载配置后，这些域名进入 `Grok` 组，并使用列表中的第一项。此设置只改变网络出口。
 
