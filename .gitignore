@@ -1,5 +1,7 @@
 *_test.*
 __pycache__/
+.env
+*.env
 
 .idea
 .vscode

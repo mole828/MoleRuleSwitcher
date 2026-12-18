@@ -1,21 +1,30 @@
 // Sub-Store / Node + HTTP META：给评分 >70 的美国节点添加 [high_score_node]；
 // 若提供 geminiKey（参数 #geminiKey=... 或环境变量 GEMINI_API_KEY），同时检测美国节点的 Gemini API 地区可用性并添加 [gemini_ok]。
-// 保留全部节点。只评估 IPv4 出口，不能保证机场之后使用相同出口。
+// 支持 #cacheOnly=1（客户端刷新只读缓存打标、不触发探测）配合后台定时预热脚本 scripts/warmup-ip-trust.py 使用。
+// 默认跳过 [cheap_node] 与 [premium_node]（可用 #includeTagged=1 关闭）；保留全部节点。
+// 只评估 IPv4 出口，不能保证机场之后使用相同出口。
 async function operator(proxies = []) {
   const args = $arguments || {};
   const mode = args.mode || "tag";
+  const cacheOnly = parseBool(args.cacheOnly, false);
+  const force = parseBool(args.force, false);
+  const includeTagged = parseBool(args.includeTagged, false);
   const minScore = Number(args.minScore ?? 70);
   const probeTTL = Number(args.probeHours ?? 24) * 3600000;
   const scoreTTL = Number(args.scoreHours ?? 48) * 3600000;
   const geminiTTL = Number(args.geminiHours ?? args.probeHours ?? 24) * 3600000;
-  const failureTTL = 30 * 60000;
-  const samples = 2, geminiAttempts = 2, concurrency = 3, timeout = 10000;
+  const staleTTL = Number(args.staleDays ?? 7) * 86400000;
+  const failureTTL = Number(args.failureHours ?? 2) * 3600000;
+  const concurrency = Number(args.concurrency ?? 8);
+  const timeout = Number(args.timeoutMs ?? 6000);
+  const samples = 2, geminiAttempts = 2;
   const probeURL = "https://api.ipify.org?format=json";
   const scoreAPI = "https://ip.net.coffee/api/ip/lookup/";
   const geminiURL = "https://generativelanguage.googleapis.com/v1beta/models";
   const metaURL = "http://127.0.0.1:9876";
   const prefix = "mole-ip-trust-v1:";
   const ignoreName = /剩余流量|套餐到期|过期时间|官网|域名|更新订阅/i;
+  const skipTagged = /\[(?:cheap_node|premium_node)\]/i;
   const usName = /美国|美國|🇺🇸|美西|美东|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|纽约|旧金山|亚特兰大|迈阿密|华盛顿|(?<![a-z])US(?:A|LA|NY|SJ|SEA|ORD|DFW|MIA|ATL|\d|\b)|United States/i;
   const crypto = require("node:crypto");
   const process = require("node:process");
@@ -24,15 +33,25 @@ async function operator(proxies = []) {
   const metrics = {
     probes: 0, scoreRequests: 0, probeHits: 0, scoreHits: 0,
     geminiProbes: 0, geminiHits: 0,
+    staleHits: 0, cacheMisses: 0, skippedTagged: 0,
   };
   let lastScoreRequest = 0;
 
   if (!["tag", "audit"].includes(mode) || !Number.isFinite(minScore) || minScore < 0 || minScore > 100 ||
       !Number.isFinite(probeTTL) || probeTTL <= 0 || !Number.isFinite(scoreTTL) || scoreTTL <= 0 ||
-      !Number.isFinite(geminiTTL) || geminiTTL <= 0) {
-    throw new Error("请检查 mode、minScore、probeHours、scoreHours 和 geminiHours 参数");
+      !Number.isFinite(geminiTTL) || geminiTTL <= 0 || !Number.isFinite(staleTTL) || staleTTL <= 0 ||
+      !Number.isFinite(failureTTL) || failureTTL <= 0 ||
+      !Number.isInteger(concurrency) || concurrency < 1 || concurrency > 20 ||
+      !Number.isFinite(timeout) || timeout < 1000 || timeout > 60000) {
+    throw new Error("请检查 mode、minScore、probeHours、scoreHours、geminiHours、staleDays、failureHours、concurrency 和 timeoutMs 参数");
   }
-  // 多个设备同时更新时排队，后面的请求可以直接使用前一次的缓存。
+
+  // cacheOnly 模式只读本地缓存，无需排队，直接秒出。
+  if (cacheOnly) {
+    return await annotateProxies();
+  }
+
+  // 多个主动探测请求同时触发时排队，后面的请求可以直接使用前一次的缓存。
   const lock = Symbol.for("mole.ip-trust.queue.v1");
   const previous = process[lock] || Promise.resolve();
   let release;
@@ -46,7 +65,9 @@ async function operator(proxies = []) {
 
   async function annotateProxies() {
     const { entries, pending } = prepareProbes();
-    await probeNodes(pending);
+    if (!cacheOnly) {
+      await probeNodes(pending);
+    }
     const ips = [...new Set(entries.flatMap(({ needTrust, record }) =>
       needTrust && record.result && !record.result.error ? record.result.ips : []))];
     const scores = new Map();
@@ -72,25 +93,33 @@ async function operator(proxies = []) {
         ...(geminiKey ? { gemini: record.gemini } : {}),
       };
     });
-    const report = {
-      mode, minScore, addressFamily: 4, geminiEnabled: Boolean(geminiKey),
-      checkedAt: Date.now(), metrics, rows,
-    };
-    scriptResourceCache.set(`${prefix}report`, report, 7 * 86400000);
+    if (!cacheOnly) {
+      const report = {
+        mode, minScore, addressFamily: 4, geminiEnabled: Boolean(geminiKey),
+        checkedAt: Date.now(), metrics, rows,
+      };
+      scriptResourceCache.set(`${prefix}report`, report, Math.max(7 * 86400000, staleTTL));
+    }
     const trustRows = rows.filter(row => row.trustChecked);
     const geminiSummary = geminiKey
       ? `，Gemini ${rows.filter(row => row.gemini?.ok).length}/${rows.length} 达标`
       : "";
-    $substore.info(`[IP Trust] 美国高分 ${trustRows.filter(row => row.pass).length}/${trustRows.length}${geminiSummary}，${JSON.stringify(metrics)}`);
+    const tag = cacheOnly ? "[IP Trust][cacheOnly]" : "[IP Trust]";
+    $substore.info(`${tag} 美国高分 ${trustRows.filter(row => row.pass).length}/${trustRows.length}${geminiSummary}，${JSON.stringify(metrics)}`);
     if (mode === "audit") return proxies;
     return proxies.map(proxy => ratings.has(proxy) ? applyTags(proxy, ratings.get(proxy)) : proxy);
   }
 
   function prepareProbes() {
+    const now = Date.now();
     const entries = [], pending = [], records = new Map();
     for (const proxy of proxies) {
       const name = String(proxy.name || "");
       if (ignoreName.test(name)) continue;
+      if (!includeTagged && skipTagged.test(name)) {
+        if (usName.test(name)) metrics.skippedTagged++;
+        continue;
+      }
       const isUS = usName.test(name);
       const needTrust = isUS;
       const needGemini = Boolean(geminiKey) && isUS;
@@ -108,24 +137,54 @@ async function operator(proxies = []) {
         if (!record) {
           const result = cacheKey ? scriptResourceCache.get(cacheKey) : null;
           const gemini = geminiCacheKey ? scriptResourceCache.get(geminiCacheKey) : null;
-          record = { node, cacheKey, result, geminiCacheKey, gemini };
+          const exitFresh = Boolean(cacheKey && isFresh(result, result?.error ? failureTTL : probeTTL, now));
+          const geminiFresh = Boolean(geminiCacheKey && isFresh(gemini, gemini?.error ? failureTTL : geminiTTL, now));
+          const probeExit = !cacheOnly && Boolean(cacheKey) && !exitFresh;
+          // 若出口探测结果在失败缓存期内，直接复用失败状态，不再重复发起 Gemini 探测。
+          const skipGeminiDueToFailedExit = !probeExit && Boolean(result?.error);
+          const probeGemini = !cacheOnly && Boolean(geminiCacheKey) && !geminiFresh && !skipGeminiDueToFailedExit;
+          record = {
+            node, cacheKey, result, geminiCacheKey, gemini,
+            probeExit, probeGemini,
+          };
           records.set(nodeHash, record);
-          if (cacheKey && result) metrics.probeHits++;
-          if (geminiCacheKey && gemini) metrics.geminiHits++;
-          if ((cacheKey && !result) || (geminiCacheKey && !gemini)) pending.push(record);
+          if (cacheKey) {
+            if (exitFresh) metrics.probeHits++;
+            else if (result) metrics.staleHits++;
+            else if (cacheOnly) metrics.cacheMisses++;
+          }
+          if (geminiCacheKey) {
+            if (geminiFresh) metrics.geminiHits++;
+            else if (gemini) metrics.staleHits++;
+            else if (cacheOnly) metrics.cacheMisses++;
+          }
+          if (probeExit || probeGemini) pending.push(record);
         } else {
           let addedWork = false;
           if (cacheKey && !record.cacheKey) {
             record.cacheKey = cacheKey;
             record.result = scriptResourceCache.get(cacheKey);
-            if (record.result) metrics.probeHits++;
-            else addedWork = true;
+            const exitFresh = isFresh(record.result, record.result?.error ? failureTTL : probeTTL, now);
+            if (exitFresh) metrics.probeHits++;
+            else if (record.result) metrics.staleHits++;
+            else if (cacheOnly) metrics.cacheMisses++;
+            if (!cacheOnly && !exitFresh) {
+              record.probeExit = true;
+              addedWork = true;
+            }
           }
           if (geminiCacheKey && !record.geminiCacheKey) {
             record.geminiCacheKey = geminiCacheKey;
             record.gemini = scriptResourceCache.get(geminiCacheKey);
-            if (record.gemini) metrics.geminiHits++;
-            else addedWork = true;
+            const geminiFresh = isFresh(record.gemini, record.gemini?.error ? failureTTL : geminiTTL, now);
+            if (geminiFresh) metrics.geminiHits++;
+            else if (record.gemini) metrics.staleHits++;
+            else if (cacheOnly) metrics.cacheMisses++;
+            const skipGeminiDueToFailedExit = !record.probeExit && Boolean(record.result?.error);
+            if (!cacheOnly && !geminiFresh && !skipGeminiDueToFailedExit) {
+              record.probeGemini = true;
+              addedWork = true;
+            }
           }
           if (addedWork && !pending.includes(record)) pending.push(record);
         }
@@ -164,25 +223,43 @@ async function operator(proxies = []) {
           const index = next++;
           const record = records[index];
           const port = instance.ports[index];
-          if (record.cacheKey && !record.result) {
-            record.result = await detectEgressAddresses(port);
-            scriptResourceCache.set(record.cacheKey, record.result, record.result.error ? failureTTL : probeTTL);
+          if (record.cacheKey && record.probeExit) {
+            const res = await detectEgressAddresses(port);
+            record.result = stampCacheEntry(res, res.error ? failureTTL : probeTTL);
+            record.probeExit = false;
+            scriptResourceCache.set(
+              record.cacheKey,
+              record.result,
+              res.error ? failureTTL : Math.max(probeTTL, staleTTL),
+            );
           }
-          if (record.geminiCacheKey && !record.gemini) {
-            record.gemini = await detectGeminiAccess(port);
-            scriptResourceCache.set(record.geminiCacheKey, record.gemini, record.gemini.error ? failureTTL : geminiTTL);
+          if (record.geminiCacheKey && record.probeGemini) {
+            let res;
+            if (record.result?.error) {
+              res = { ok: false, error: "出口探测失败，跳过 Gemini 检测", checkedAt: Date.now() };
+            } else {
+              res = await detectGeminiAccess(port);
+            }
+            record.gemini = stampCacheEntry(res, res.error ? failureTTL : geminiTTL);
+            record.probeGemini = false;
+            scriptResourceCache.set(
+              record.geminiCacheKey,
+              record.gemini,
+              res.error ? failureTTL : Math.max(geminiTTL, staleTTL),
+            );
           }
         }
       }
       await Promise.all(Array.from({ length: Math.min(concurrency, records.length) }, worker));
     } catch (error) {
+      // HTTP META 本身启动或通信异常时，保留旧缓存（若有），避免把已有有效标签全部清空。
       for (const record of records) {
-        if (record.cacheKey && !record.result) {
-          record.result = { error: error.message };
+        if (record.cacheKey && record.probeExit && !record.result) {
+          record.result = stampCacheEntry({ error: error.message, checkedAt: Date.now() }, failureTTL);
           scriptResourceCache.set(record.cacheKey, record.result, failureTTL);
         }
-        if (record.geminiCacheKey && !record.gemini) {
-          record.gemini = { ok: false, error: error.message };
+        if (record.geminiCacheKey && record.probeGemini && !record.gemini) {
+          record.gemini = stampCacheEntry({ ok: false, error: error.message, checkedAt: Date.now() }, failureTTL);
           scriptResourceCache.set(record.geminiCacheKey, record.gemini, failureTTL);
         }
       }
@@ -257,7 +334,20 @@ async function operator(proxies = []) {
   async function getTrustScore(ip) {
     const key = `${prefix}score:${hash(scoreAPI)}:${ip}`;
     const cached = scriptResourceCache.get(key);
-    if (cached) { metrics.scoreHits++; return cached; }
+    const now = Date.now();
+    if (cacheOnly) {
+      if (cached) {
+        if (isFresh(cached, cached.error ? failureTTL : scoreTTL, now)) metrics.scoreHits++;
+        else metrics.staleHits++;
+        return cached;
+      }
+      metrics.cacheMisses++;
+      return { error: "cache-miss" };
+    }
+    if (cached && isFresh(cached, cached.error ? failureTTL : scoreTTL, now)) {
+      metrics.scoreHits++;
+      return cached;
+    }
     await sleep(Math.max(0, 1000 - (Date.now() - lastScoreRequest)));
     lastScoreRequest = Date.now();
     metrics.scoreRequests++;
@@ -267,12 +357,33 @@ async function operator(proxies = []) {
       if (data.ip !== ip) throw new Error("评分响应 IP 不一致");
       if (typeof data.trust_score !== "number" || !Number.isFinite(data.trust_score) ||
           data.trust_score < 0 || data.trust_score > 100) throw new Error("无效的 trust_score");
-      result = { score: data.trust_score, checkedAt: Date.now() };
+      result = stampCacheEntry({ score: data.trust_score, checkedAt: Date.now() }, scoreTTL);
     } catch (error) {
-      result = { error: error.message, checkedAt: Date.now() };
+      result = stampCacheEntry({ error: error.message, checkedAt: Date.now() }, failureTTL);
     }
-    scriptResourceCache.set(key, result, result.error ? failureTTL : scoreTTL);
+    scriptResourceCache.set(key, result, result.error ? failureTTL : Math.max(scoreTTL, staleTTL));
     return result;
+  }
+
+  function isFresh(entry, ttl, now = Date.now()) {
+    if (!entry || force) return false;
+    if (Number.isFinite(entry.freshUntil)) return now < entry.freshUntil;
+    if (Number.isFinite(entry.checkedAt)) return (now - entry.checkedAt) < ttl;
+    return true;
+  }
+
+  function stampCacheEntry(entry, ttl) {
+    const checkedAt = Number.isFinite(entry.checkedAt) ? entry.checkedAt : Date.now();
+    return { ...entry, checkedAt, freshUntil: checkedAt + ttl };
+  }
+
+  function parseBool(value, defaultValue = false) {
+    if (value === undefined || value === null || value === "") return defaultValue;
+    if (typeof value === "boolean") return value;
+    const text = String(value).trim().toLowerCase();
+    if (["1", "true", "yes", "on"].includes(text)) return true;
+    if (["0", "false", "no", "off"].includes(text)) return false;
+    return defaultValue;
   }
 
   function applyTags(proxy, { highScore, geminiOk }) {
