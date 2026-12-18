@@ -263,17 +263,20 @@ proxy-groups:
       - 手动选择
       - 默认自建
       - 国外流量
-  - name: Gofile & MEGA
+  - name: 下载流量
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Download.png
     type: select
     proxies:
-      - 美国节点
-      - 高分美国节点
       - 香港节点
       - 日本节点
-      - 默认自建
+      - 新加坡节点
+      - 经济节点
       - 自动选择
       - 手动选择
+      - 香港自建
+      - 默认自建
+      - 美国节点
+      - 高分美国节点
       - 国外流量
   - name: EH
     type: select
@@ -431,7 +434,7 @@ proxy-groups:
       - 美国自建
       - 默认自建
       - EH
-      - Gofile & MEGA
+      - 下载流量
       - X
       - Grok
       - Meta Quest
@@ -692,8 +695,8 @@ rules:
   - "RULE-SET,MoleJPNeed,日本节点"
   - "RULE-SET,MoleIPNeed,默认自建"
   - "RULE-SET,MoleEH,EH"
-  - "RULE-SET,MEGA,Gofile & MEGA"
-  - "DOMAIN-SUFFIX,gofile.io,Gofile & MEGA"
+  - "RULE-SET,MEGA,下载流量"
+  - "DOMAIN-SUFFIX,gofile.io,下载流量"
   # grok.x.com 须先于 X 的 +.x.com，否则会进入 X 组。
   - "RULE-SET,XaiDomain,Grok"
   - "RULE-SET,CursorDomain,Grok"
@@ -707,6 +710,20 @@ rules:
   - "DOMAIN,cloudcode-pa.googleapis.com,Gemini & AGY"
   - "DOMAIN,daily-cloudcode-pa.googleapis.com,Gemini & AGY"
   - "DOMAIN,aicode.googleapis.com,Gemini & AGY"
+  # Google 文件/软件/制品下载须先于 Google（Google 规则集含 googleapis.com / google.com / gvt*.com 等）。
+  - "DOMAIN-SUFFIX,storage.googleapis.com,下载流量"
+  - "DOMAIN,commondatastorage.googleapis.com,下载流量"
+  - "DOMAIN,storage.cloud.google.com,下载流量"
+  - "DOMAIN,dl.google.com,下载流量"
+  - "DOMAIN,dl-ssl.google.com,下载流量"
+  - "DOMAIN-SUFFIX,gvt1.com,下载流量"
+  - "DOMAIN-SUFFIX,gvt2.com,下载流量"
+  - "DOMAIN-SUFFIX,gvt3.com,下载流量"
+  - "DOMAIN,drive.usercontent.google.com,下载流量"
+  - "DOMAIN-SUFFIX,docs.googleusercontent.com,下载流量"
+  - "DOMAIN-SUFFIX,gcr.io,下载流量"
+  - "DOMAIN-SUFFIX,pkg.dev,下载流量"
+  - "DOMAIN-SUFFIX,googlesource.com,下载流量"
   - "RULE-SET,Google,Google"
   - "RULE-SET,GoogleFCM,Google"
   - "RULE-SET,GitHub,国外流量"
