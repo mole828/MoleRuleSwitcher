@@ -1,5 +1,5 @@
 // Sub-Store / Node + HTTP META：给评分 >70 的美国节点添加 [high_score_node]；
-// 若提供 geminiKey（参数 #geminiKey=... 或环境变量 GEMINI_API_KEY），同时检测美国节点的 Gemini API 地区可用性并添加 [gemini_ok]。
+// 若提供 geminiKey（参数 #geminiKey=... 或环境变量 GEMINI_API_KEY），同时检测美国节点的 Gemini API 地区可用性与 Google Search 非送港状态，并添加 [gemini_ok]。
 // 支持 #cacheOnly=1（客户端刷新只读缓存打标、不触发探测）配合后台定时预热脚本 scripts/warmup-ip-trust.py 使用。
 // 默认跳过 [cheap_node] 与 [premium_node]（可用 #includeTagged=1 关闭）；保留全部节点。
 // 只评估 IPv4 出口，不能保证机场之后使用相同出口。
@@ -12,7 +12,7 @@ async function operator(proxies = []) {
   const minScore = Number(args.minScore ?? 70);
   const probeTTL = Number(args.probeHours ?? 24) * 3600000;
   const scoreTTL = Number(args.scoreHours ?? 48) * 3600000;
-  const geminiTTL = Number(args.geminiHours ?? args.probeHours ?? 24) * 3600000;
+  const geminiTTL = Number(args.geminiHours ?? 12) * 3600000;
   const staleTTL = Number(args.staleDays ?? 7) * 86400000;
   const failureTTL = Number(args.failureHours ?? 2) * 3600000;
   const concurrency = Number(args.concurrency ?? 8);
@@ -21,6 +21,8 @@ async function operator(proxies = []) {
   const probeURL = "https://api.ipify.org?format=json";
   const scoreAPI = "https://ip.net.coffee/api/ip/lookup/";
   const geminiURL = "https://generativelanguage.googleapis.com/v1beta/models";
+  const googleSearchURL = "https://www.google.com/search?q=test";
+  const browserUA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
   const metaURL = "http://127.0.0.1:9876";
   const prefix = "mole-ip-trust-v1:";
   const ignoreName = /剩余流量|套餐到期|过期时间|官网|域名|更新订阅/i;
@@ -132,7 +134,7 @@ async function operator(proxies = []) {
         const node = { ...converted[0], name: "probe" };
         const nodeHash = hash(JSON.stringify(sortKeys(node)));
         const cacheKey = needTrust ? `${prefix}exit:${samples}:${hash(probeURL)}:${nodeHash}` : null;
-        const geminiCacheKey = needGemini ? `${prefix}gemini:${hash(geminiURL)}:${nodeHash}` : null;
+        const geminiCacheKey = needGemini ? `${prefix}gemini-v2:${hash(`${geminiURL}|${googleSearchURL}`)}:${nodeHash}` : null;
         let record = records.get(nodeHash);
         if (!record) {
           const result = cacheKey ? scriptResourceCache.get(cacheKey) : null;
@@ -206,7 +208,7 @@ async function operator(proxies = []) {
   async function probeNodes(records) {
     if (!records.length) return;
     let instance;
-    const perNodeRequests = samples + (geminiKey ? geminiAttempts : 0);
+    const perNodeRequests = samples + (geminiKey ? geminiAttempts + 1 : 0);
     try {
       instance = await callProxyService("/start", {
         proxies: records.map(record => record.node),
@@ -306,7 +308,11 @@ async function operator(proxies = []) {
         try { body = JSON.parse(response.body || "{}"); } catch { body = null; }
         if (status === 200) {
           if (Array.isArray(body?.models)) {
-            return { ok: true, status, checkedAt: Date.now() };
+            const searchCheck = await detectGoogleSearchRegion(port);
+            if (!searchCheck.ok) {
+              return { ...searchCheck, geminiStatus: status, checkedAt: Date.now() };
+            }
+            return { ok: true, status, searchStatus: searchCheck.status, checkedAt: Date.now() };
           }
           return { ok: false, status, error: "Gemini 响应格式异常", checkedAt: Date.now() };
         }
@@ -324,6 +330,42 @@ async function operator(proxies = []) {
       }
     }
     return lastResult;
+  }
+
+  async function detectGoogleSearchRegion(port) {
+    try {
+      const response = await $substore.http.get({
+        url: googleSearchURL,
+        timeout,
+        proxy: `http://127.0.0.1:${port}`,
+        followRedirect: false,
+        followRedirects: false,
+        headers: {
+          "User-Agent": browserUA,
+          Connection: "close",
+          "Cache-Control": "no-cache",
+        },
+      });
+      const status = Number(response.statusCode ?? response.status);
+      const headers = response.headers || {};
+      const locationKey = Object.keys(headers).find(k => k.toLowerCase() === "location");
+      const location = String(locationKey ? headers[locationKey] : "");
+      const finalUrl = String(response.url || response.finalUrl || "");
+      const body = String(response.body || "");
+      const hkPattern = /google\.com\.hk|pref=hkredirect|google\.cn/i;
+      if ((status >= 300 && status < 400 && hkPattern.test(location)) ||
+          hkPattern.test(finalUrl) ||
+          (status >= 300 && status < 400 && hkPattern.test(body))) {
+        return {
+          ok: false,
+          status,
+          reason: `Google Search 重定向至 HK/CN（${location || finalUrl || "hkredirect"}）`.slice(0, 180),
+        };
+      }
+      return { ok: true, status };
+    } catch (error) {
+      return { ok: false, error: `Google Search 地区检测失败：${sanitizeError(error.message)}` };
+    }
   }
 
   function sanitizeError(message) {
