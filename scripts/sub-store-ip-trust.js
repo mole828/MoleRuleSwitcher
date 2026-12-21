@@ -137,7 +137,7 @@ async function operator(proxies = []) {
         const node = { ...converted[0], name: "probe" };
         const nodeHash = hash(JSON.stringify(sortKeys(node)));
         const cacheKey = needTrust ? `${prefix}exit:${samples}:${hash(probeURL)}:${nodeHash}` : null;
-        const geminiCacheKey = needGemini ? `${prefix}gemini-v3:${hash(`${geminiURL}|${googleSearchURL}`)}:${nodeHash}` : null;
+        const geminiCacheKey = needGemini ? `${prefix}gemini-v4:${hash(`${geminiURL}|${googleSearchURL}`)}:${nodeHash}` : null;
         let record = records.get(nodeHash);
         if (!record) {
           const result = cacheKey ? scriptResourceCache.get(cacheKey) : null;
@@ -341,8 +341,7 @@ async function operator(proxies = []) {
       try {
         const { status, location, setCookie } = await probeHttpsHeadersViaProxy(port, googleSearchURL, {
           "User-Agent": browserUA,
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "Accept-Language": "en-US,en;q=0.9",
+          Accept: "*/*",
           Connection: "close",
           "Cache-Control": "no-cache",
         });
