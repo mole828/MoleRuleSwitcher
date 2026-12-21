@@ -29,6 +29,9 @@ async function operator(proxies = []) {
   const skipTagged = /\[(?:cheap_node|premium_node)\]/i;
   const usName = /美国|美國|🇺🇸|美西|美东|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|纽约|旧金山|亚特兰大|迈阿密|华盛顿|(?<![a-z])US(?:A|LA|NY|SJ|SEA|ORD|DFW|MIA|ATL|\d|\b)|United States/i;
   const crypto = require("node:crypto");
+  const http = require("node:http");
+  const https = require("node:https");
+  const tls = require("node:tls");
   const process = require("node:process");
   const isIP = require("node:net").isIP;
   const geminiKey = String(args.geminiKey ?? process.env.GEMINI_API_KEY ?? "").trim();
@@ -134,7 +137,7 @@ async function operator(proxies = []) {
         const node = { ...converted[0], name: "probe" };
         const nodeHash = hash(JSON.stringify(sortKeys(node)));
         const cacheKey = needTrust ? `${prefix}exit:${samples}:${hash(probeURL)}:${nodeHash}` : null;
-        const geminiCacheKey = needGemini ? `${prefix}gemini-v2:${hash(`${geminiURL}|${googleSearchURL}`)}:${nodeHash}` : null;
+        const geminiCacheKey = needGemini ? `${prefix}gemini-v3:${hash(`${geminiURL}|${googleSearchURL}`)}:${nodeHash}` : null;
         let record = records.get(nodeHash);
         if (!record) {
           const result = cacheKey ? scriptResourceCache.get(cacheKey) : null;
@@ -333,39 +336,84 @@ async function operator(proxies = []) {
   }
 
   async function detectGoogleSearchRegion(port) {
-    try {
-      const response = await $substore.http.get({
-        url: googleSearchURL,
-        timeout,
-        proxy: `http://127.0.0.1:${port}`,
-        followRedirect: false,
-        followRedirects: false,
-        headers: {
+    let lastError = "请求失败";
+    for (let attempt = 0; attempt < geminiAttempts; attempt++) {
+      try {
+        const { status, location, setCookie } = await probeHttpsHeadersViaProxy(port, googleSearchURL, {
           "User-Agent": browserUA,
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9",
           Connection: "close",
           "Cache-Control": "no-cache",
-        },
-      });
-      const status = Number(response.statusCode ?? response.status);
-      const headers = response.headers || {};
-      const locationKey = Object.keys(headers).find(k => k.toLowerCase() === "location");
-      const location = String(locationKey ? headers[locationKey] : "");
-      const finalUrl = String(response.url || response.finalUrl || "");
-      const body = String(response.body || "");
-      const hkPattern = /google\.com\.hk|pref=hkredirect|google\.cn/i;
-      if ((status >= 300 && status < 400 && hkPattern.test(location)) ||
-          hkPattern.test(finalUrl) ||
-          (status >= 300 && status < 400 && hkPattern.test(body))) {
-        return {
-          ok: false,
-          status,
-          reason: `Google Search 重定向至 HK/CN（${location || finalUrl || "hkredirect"}）`.slice(0, 180),
-        };
+        });
+        const hkPattern = /google\.com\.hk|pref=hkredirect|google\.cn/i;
+        if ((status >= 300 && status < 400 && hkPattern.test(location)) ||
+            /domain=\.google\.com\.hk/i.test(setCookie)) {
+          return {
+            ok: false,
+            status,
+            reason: `Google Search 重定向至 HK/CN（${location || "google.com.hk"}）`.slice(0, 180),
+          };
+        }
+        return { ok: true, status };
+      } catch (error) {
+        lastError = sanitizeError(error.message);
       }
-      return { ok: true, status };
-    } catch (error) {
-      return { ok: false, error: `Google Search 地区检测失败：${sanitizeError(error.message)}` };
     }
+    return { ok: false, error: `Google Search 地区检测失败：${lastError}` };
+  }
+
+  function probeHttpsHeadersViaProxy(port, targetUrl, headers = {}) {
+    return new Promise((resolve, reject) => {
+      const parsed = new URL(targetUrl);
+      const targetPort = Number(parsed.port || 443);
+      let settled = false;
+      let tunnelSocket = null;
+      let httpsReq = null;
+      const done = (err, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (httpsReq) try { httpsReq.destroy(); } catch {}
+        if (tunnelSocket) try { tunnelSocket.destroy(); } catch {}
+        if (err) reject(err);
+        else resolve(value);
+      };
+      const timer = setTimeout(() => done(new Error("请求超时")), timeout);
+      const connectReq = http.request({
+        host: "127.0.0.1",
+        port,
+        method: "CONNECT",
+        path: `${parsed.hostname}:${targetPort}`,
+        headers: { Host: `${parsed.hostname}:${targetPort}` },
+      });
+      connectReq.on("connect", (res, socket) => {
+        tunnelSocket = socket;
+        if (res.statusCode !== 200) {
+          return done(new Error(`代理 CONNECT 返回 HTTP ${res.statusCode}`));
+        }
+        httpsReq = https.request({
+          host: parsed.hostname,
+          servername: parsed.hostname,
+          port: targetPort,
+          path: `${parsed.pathname}${parsed.search}`,
+          method: "GET",
+          createConnection: () => tls.connect({ socket, servername: parsed.hostname }),
+          agent: false,
+          headers: { Host: parsed.host, ...headers },
+        }, httpsRes => {
+          const location = String(httpsRes.headers.location || "");
+          const rawCookie = httpsRes.headers["set-cookie"];
+          const setCookie = Array.isArray(rawCookie) ? rawCookie.join("; ") : String(rawCookie || "");
+          httpsRes.resume();
+          done(null, { status: Number(httpsRes.statusCode || 0), location, setCookie });
+        });
+        httpsReq.on("error", err => done(err));
+        httpsReq.end();
+      });
+      connectReq.on("error", err => done(err));
+      connectReq.end();
+    });
   }
 
   function sanitizeError(message) {
