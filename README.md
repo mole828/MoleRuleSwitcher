@@ -9,8 +9,8 @@
 > **迁移说明**：`blackmatrix7/ios_rule_script` 的更新已明显放缓，部分服务的新增域名开始出现覆盖不全的情况。后续计划将目前仍沿用 `blackmatrix7/ios_rule_script` 的其余规则集（`Apple`、`AppleTV`、`Microsoft`、`Copilot`、`GitHub`、`Jetbrains`、`Pixiv`、`MEGA`、`Game`、`SteamCN`、`Majsoul`、`Proxy`、`ProxyDomain`、`ChinaClassical`、`ChinaMaxIp`、`Direct`、`Lan`）逐步迁移至 `MetaCubeX/meta-rules-dat`。
 
 目前已迁至 `MetaCubeX/meta-rules-dat` 的规则集：
-- AI 服务：`Gemini & AGY`（`geosite/google-gemini.yaml`，另补充 `cloudcode-pa`、`jetski-webchannel.googleapis.com` 与 `aiplatform`）、`Claude`（`geosite/anthropic.yaml`）、`OpenAI`（`geosite/openai.yaml`）、`xAI / Grok` 与 `Cursor`（合并进入 `Grok` 组）
-- Google 全系：`Google`（`geosite/google.yaml`、`geosite/googlefcm.yaml`、`geosite/youtube.yaml`，覆盖 Google 搜索、OAuth/账号、Play 与 YouTube）
+- AI 服务：`Gemini & AGY`（`geosite/google-gemini.yaml`，另补充 `cloudcode-pa`、`jetski-webchannel.googleapis.com`、`aiplatform` 以及 Google OAuth/账号核心域名 `oauth2.googleapis.com`、`www.googleapis.com`、`openidconnect.googleapis.com`、`accounts.google.com`）、`Claude`（`geosite/anthropic.yaml`）、`OpenAI`（`geosite/openai.yaml`）、`xAI / Grok` 与 `Cursor`（合并进入 `Grok` 组）
+- Google 全系：`Google`（`geosite/google.yaml`、`geosite/googlefcm.yaml`、`geosite/youtube.yaml`，覆盖 Google 搜索、Play、下载与 YouTube；OAuth/账号核心域名已前置归入 `Gemini & AGY` 走 `AGY Fallback`）
 - 其他：`X`（域名 + 独立 IP 规则）、`Meta Quest`（`oculus`、`facebook`）
 
 由于规则遵循“先匹配先命中”，所以顺序非常重要。
@@ -31,7 +31,7 @@
 
 来源订阅可添加 `premium_node`（贵重流量）或 `cheap_node`（经济流量）标签。`scripts/sub-store-rename.js` 将其写入节点名称，多个标签使用独立方括号，`[cheap_node]` 保持末尾。日常自动测速组（含 `高分美国节点`、`AGY 美国`）排除 `[premium_node]`、`[cheap_node]` 及信息提示节点；`经济节点` 仅匹配 `[cheap_node]`；具体哪些订阅打什么标签仅在 Sub-Store 中维护。
 
-`高分美国节点` 由 YAML 按 `[high_score_node]` 匹配，`AGY 美国` 要求同时匹配 `[high_score_node]` 与 `[gemini_ok]`（同时通过 Gemini API 与 Google Search 非送港检测），由 `AGY Fallback` 按 `美国自建 -> AGY 美国 -> 日本节点` 顺序自动故障转移，作为独立 `Gemini & AGY` 组的默认选项（规则排在 `Google` 之前，覆盖 Gemini、Antigravity 与 `cloudcode-pa` 等）；`Google` 组覆盖全部 Google 服务与 YouTube（已迁至 MetaCubeX `google`、`googlefcm`、`youtube`），默认走 `AGY 美国`，备选为美国相关组与 `日本节点`，彻底剔除香港节点与 `自动选择`，避免账号登录态、OAuth、搜索或 YouTube 落入香港/送港出口。所有策略组均取消隐藏，不常手动修改的组排在后段。评分脚本放在组合订阅的重命名操作之后，推荐在 Sub-Store 组合订阅中开启 `#cacheOnly=1`：`https://raw.githubusercontent.com/mole828/MoleRuleSwitcher/main/scripts/sub-store-ip-trust.js#cacheOnly=1&minScore=70&probeHours=24&scoreHours=48&geminiKey=YOUR_GEMINI_API_KEY`（或在 Sub-Store 服务器设置环境变量 `GEMINI_API_KEY` 后省略 `#geminiKey`），由服务器上的 sub-store 只读缓存快速打标，并由后台定时任务运行 `scripts/warmup-ip-trust.py` 预热缓存。脚本修改并推送后，更新时需留意 sub-store 的远程脚本缓存。IPv6 出口尚未评估；未达标或探测失败的节点仅不打标签，不会删除。
+`高分美国节点` 由 YAML 按 `[high_score_node]` 匹配，`AGY 美国` 要求同时匹配 `[high_score_node]` 与 `[gemini_ok]`（同时通过 Gemini API 与 Google Search 非送港检测），由 `AGY Fallback` 按 `美国自建 -> AGY 美国 -> 日本节点` 顺序自动故障转移，作为独立 `Gemini & AGY` 组的默认选项（规则排在 `Google` 之前，覆盖 Gemini、Antigravity、`cloudcode-pa` 及 `oauth2.googleapis.com` / `www.googleapis.com` / `openidconnect.googleapis.com` / `accounts.google.com` 等 Google OAuth 核心域名，避免令牌刷新与业务出口割裂导致掉登录）。为缩短故障切换窗口并减少美国机场节点抖动，`AGY Fallback` 配置为 `interval: 30`、`timeout: 3000`、`max-failed-times: 1`、`lazy: false`，`AGY 美国` 配置为 `interval: 60`、`timeout: 3000`、`max-failed-times: 1`、`tolerance: 150`、`lazy: false`（`高分美国节点`、`美国节点`、`日本节点` 亦同步收紧超时并提高 `tolerance`）；`Google` 组覆盖其余 Google 服务与 YouTube（已迁至 MetaCubeX `google`、`googlefcm`、`youtube`），默认走 `AGY 美国`，备选为美国相关组与 `日本节点`，彻底剔除香港节点与 `自动选择`，避免账号登录态、搜索或 YouTube 落入香港/送港出口。所有策略组均取消隐藏，不常手动修改的组排在后段。评分脚本放在组合订阅的重命名操作之后，推荐在 Sub-Store 组合订阅中开启 `#cacheOnly=1`：`https://raw.githubusercontent.com/mole828/MoleRuleSwitcher/main/scripts/sub-store-ip-trust.js#cacheOnly=1&minScore=70&probeHours=24&scoreHours=48&geminiKey=YOUR_GEMINI_API_KEY`（或在 Sub-Store 服务器设置环境变量 `GEMINI_API_KEY` 后省略 `#geminiKey`），由服务器上的 sub-store 只读缓存快速打标，并由后台定时任务运行 `scripts/warmup-ip-trust.py` 预热缓存。脚本修改并推送后，更新时需留意 sub-store 的远程脚本缓存。IPv6 出口尚未评估；未达标或探测失败的节点仅不打标签，不会删除。
 
 服务器组合订阅的重命名脚本、`MoleSub` 的覆写都以链接模式读取 GitHub 上的 `scripts/sub-store-rename.js` 和 `MoleRuleOverride.yaml`。修改并推送后，需让 sub-store 重新获取远程脚本并重新生成订阅，再由客户端更新加载。若仍返回旧规则，需检查 sub-store 的远程脚本缓存。
 

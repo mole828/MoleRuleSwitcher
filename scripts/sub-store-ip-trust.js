@@ -211,7 +211,7 @@ async function operator(proxies = []) {
   async function probeNodes(records) {
     if (!records.length) return;
     let instance;
-    const perNodeRequests = samples + (geminiKey ? geminiAttempts + 1 : 0);
+    const perNodeRequests = samples + (geminiKey ? geminiAttempts * 2 : 0);
     try {
       instance = await callProxyService("/start", {
         proxies: records.map(record => record.node),

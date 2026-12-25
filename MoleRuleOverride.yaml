@@ -306,19 +306,20 @@ proxy-groups:
     filter: '(?i)(美国|美國|🇺🇸|\bUS(?:A)?\b|United States).*\[high_score_node\]'
     type: url-test
     url: https://www.gstatic.com/generate_204
-    interval: 120
-    timeout: 5000
-    max-failed-times: 3
+    interval: 60
+    timeout: 3000
+    max-failed-times: 1
     expected-status: 204
-    tolerance: 50
+    tolerance: 150
   - name: AGY Fallback
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Bot.png
     type: fallback
     url: https://www.google.com/generate_204
-    interval: 120
-    timeout: 5000
-    max-failed-times: 3
+    interval: 30
+    timeout: 3000
+    max-failed-times: 1
     expected-status: 204
+    lazy: false
     proxies:
       - 美国自建
       - AGY 美国
@@ -330,11 +331,12 @@ proxy-groups:
     exclude-filter: '(?i)剩余流量|套餐到期|过期时间|官网|域名|更新订阅|\[premium_node\]|\[cheap_node\]|自建'
     filter: '(?i)(?=.*(美国|美國|🇺🇸|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|纽约|旧金山|亚特兰大|迈阿密|华盛顿|US|United States))(?=.*\[high_score_node\])(?=.*\[gemini_ok\])(?!.*自建).*'
     url: https://www.google.com/generate_204
-    interval: 120
-    timeout: 5000
-    max-failed-times: 3
+    interval: 60
+    timeout: 3000
+    max-failed-times: 1
     expected-status: 204
-    tolerance: 50
+    tolerance: 150
+    lazy: false
   - name: 美国节点
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/United_States.png
     include-all: true
@@ -342,11 +344,11 @@ proxy-groups:
     filter: (?i)(?=.*(美国|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|US|United States))(?!.*自建).*
     type: url-test
     url: https://www.gstatic.com/generate_204
-    interval: 120
-    timeout: 5000
-    max-failed-times: 3
+    interval: 60
+    timeout: 3000
+    max-failed-times: 1
     expected-status: 204
-    tolerance: 50
+    tolerance: 150
   - name: 香港节点
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Hong_Kong.png
     include-all: true
@@ -366,11 +368,11 @@ proxy-groups:
     filter: (?i)(?=.*(日本|东京|大阪|泉日|埼玉|川日|沪日|深日|JP|Japan))(?!.*自建).*
     type: url-test
     url: https://www.gstatic.com/generate_204
-    interval: 120
-    timeout: 5000
-    max-failed-times: 3
+    interval: 60
+    timeout: 3000
+    max-failed-times: 1
     expected-status: 204
-    tolerance: 50
+    tolerance: 100
   - name: 新加坡节点
     icon: https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/Singapore.png
     include-all: true
@@ -709,11 +711,16 @@ rules:
   - "RULE-SET,Apple,Apple"
   - "RULE-SET,AppleTV,Apple"
   - "RULE-SET,Jetbrains,Jetbrains"
-  # Gemini / Antigravity 须先于 Google（Google 规则集含 googleapis.com）。
+  # Gemini / Antigravity 及 Google OAuth 核心域名须先于 Google（Google 规则集含 googleapis.com / google.com），
+  # 确保令牌刷新与用户信息校验与 AGY 业务共享 AGY Fallback 高可用出口，避免机场抖动或超时导致掉登录。
   - "RULE-SET,GeminiDomain,Gemini & AGY"
   - "DOMAIN-KEYWORD,cloudcode-pa,Gemini & AGY"
   - "DOMAIN,jetski-webchannel.googleapis.com,Gemini & AGY"
   - "DOMAIN-KEYWORD,aiplatform,Gemini & AGY"
+  - "DOMAIN,oauth2.googleapis.com,Gemini & AGY"
+  - "DOMAIN,www.googleapis.com,Gemini & AGY"
+  - "DOMAIN,openidconnect.googleapis.com,Gemini & AGY"
+  - "DOMAIN,accounts.google.com,Gemini & AGY"
   - "RULE-SET,YouTubeDomain,Google"
   - "RULE-SET,GoogleDomain,Google"
   - "RULE-SET,GoogleFCMDomain,Google"
