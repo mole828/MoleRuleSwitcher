@@ -11,25 +11,31 @@ experimental:
 
 dns:
   enable: true
-  ipv6: false
+  ipv6: true
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
   use-hosts: true
-  # 局域网域名不分配 fake-ip，保留路由器/公司 DNS 返回的真实地址
+  # 局域网及家庭内网 Split-DNS 域名不分配 fake-ip，保留路由器/系统 DNS 返回的真实地址
   fake-ip-filter:
-    - "*.lan"
-    - "*.home.arpa"
-    - "*.local"
-  # 不固定局域网 DNS 地址，跟随当前操作系统从网络环境获得的 DNS
+    - "+.lan"
+    - "+.home.arpa"
+    - "+.local"
+    - "+.win.home.molec.cc"
+    - "+.pve.home.molec.cc"
+  # 不固定局域网与 Split-DNS 地址，跟随当前操作系统从网络环境获得的 DNS
   nameserver-policy:
     "+.lan":
       - system://
     "+.home.arpa":
       - system://
     "+.local":
+      - system://
+    "+.win.home.molec.cc":
+      - system://
+    "+.pve.home.molec.cc":
       - system://
   nameserver:
     - https://doh.pub/dns-query
